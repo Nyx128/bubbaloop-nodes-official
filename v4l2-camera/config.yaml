@@ -1,0 +1,29 @@
+# Instance parameters for v4l2-camera.
+# Run: ./target/release/v4l2_camera_node -c config.yaml
+
+# Unique name for this camera instance (used in topic and health names)
+name: webcam
+
+# Zenoh topic suffix — full topic will be:
+#   bubbaloop/{scope}/{machine_id}/camera/webcam/compressed
+publish_topic: camera/webcam/compressed
+
+# V4L2 device path
+device: /dev/video0
+
+# Capture resolution
+width: 1280
+height: 720
+
+# Framerate
+framerate: 30
+
+# Codec preference: h265 (default) or h264
+# The node probes for hardware encoders in this priority order:
+#   h265: Jetson nvv4l2h265enc → NVIDIA nvh265enc → VAAPI vaapih265enc → x265enc (SW)
+#   h264: Jetson nvv4l2h264enc → NVIDIA nvh264enc → VAAPI vaapih264enc → x264enc (SW)
+# Falls back to h264 if no h265 encoder is available.
+codec: h265
+
+# Encoder bitrate in kbit/s (0 = encoder default)
+bitrate_kbps: 4000

@@ -1,0 +1,9 @@
+# Desktop / RPi — let the probe decide (h265 first, falls back to h264)
+name: webcam
+publish_topic: camera/webcam/compressed
+device: /dev/video0
+width: 640
+height: 480
+framerate: 30
+codec: h265        # falls through to h264 if no h265 encoder found
+bitrate_kbps: 2000

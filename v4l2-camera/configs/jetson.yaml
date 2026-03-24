@@ -1,0 +1,9 @@
+# Jetson Orin / Nano — hardware H265 at 1080p
+name: front
+publish_topic: camera/front/compressed
+device: /dev/video0
+width: 1920
+height: 1080
+framerate: 30
+codec: h265
+bitrate_kbps: 8000
