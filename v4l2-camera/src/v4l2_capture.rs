@@ -2,9 +2,9 @@
 //!
 //! Builds a GStreamer pipeline of the form:
 //!
-//!   v4l2src → videoconvert → videoscale → caps → encoder → parse → appsink
+//!   v4l2src → converter → encoder → parse → appsink
 //!
-//! For Jetson HW encoders the path is slightly different because nvv4l2* needs
+//! For Jetson HW encoders the path uses nvvidconv because nvv4l2* requires
 //! NVMM memory; nvvidconv is inserted automatically.
 
 use gstreamer::prelude::*;
@@ -82,11 +82,7 @@ impl V4l2CaptureNode {
                 .build(),
         );
 
-        Ok(Self {
-            pipeline,
-            rx,
-            backend,
-        })
+        Ok(Self { pipeline, rx, backend })
     }
 
     pub fn start(&self) -> Result<(), CaptureError> {
@@ -117,30 +113,21 @@ fn build_pipeline_str(config: &Config, backend: EncoderBackend) -> String {
     let encoder_elem = backend.gst_element();
     let parse_elem = backend.gst_parse_element();
 
-    // Optional bitrate property injection
+    // Optional bitrate property
     let bitrate_prop = if config.bitrate_kbps > 0 {
         match backend {
             // nvv4l2* use bitrate in bits/s
             EncoderBackend::JetsonH265 | EncoderBackend::JetsonH264 => {
                 format!("bitrate={}", config.bitrate_kbps * 1000)
             }
-            // nvh26xenc / vaapi use kbit/s
-            EncoderBackend::NvidiaH265
-            | EncoderBackend::NvidiaH264
-            | EncoderBackend::VaapiH265
-            | EncoderBackend::VaapiH264 => {
-                format!("bitrate={}", config.bitrate_kbps)
-            }
-            // x265enc / x264enc use kbit/s
-            EncoderBackend::SoftwareH265 | EncoderBackend::SoftwareH264 => {
-                format!("bitrate={}", config.bitrate_kbps)
-            }
+            // All others use kbit/s
+            _ => format!("bitrate={}", config.bitrate_kbps),
         }
     } else {
         String::new()
     };
 
-    // Jetson encoders operate on NVMM memory — inject nvvidconv before encoder
+    // Jetson encoders need NVMM memory — use nvvidconv before encoder
     let converter = match backend {
         EncoderBackend::JetsonH265 | EncoderBackend::JetsonH264 => {
             format!(
@@ -154,19 +141,24 @@ fn build_pipeline_str(config: &Config, backend: EncoderBackend) -> String {
         }
     };
 
+    let encoder_settings = match backend {
+    EncoderBackend::SoftwareH264 => "tune=zerolatency key-int-max=30",
+    EncoderBackend::SoftwareH265 => "key-int-max=30",
+    EncoderBackend::JetsonH264 | EncoderBackend::JetsonH265 => "idrinterval=30",
+    EncoderBackend::NvidiaH264 | EncoderBackend::NvidiaH265 => "gop-size=30",
+    EncoderBackend::VaapiH264 | EncoderBackend::VaapiH265 => "keyframe-period=30",
+    };
+
     format!(
         "v4l2src device={device} ! \
          {converter} ! \
-         {encoder_elem} {bitrate_prop} ! \
-         {parse_elem} config-interval=-1 ! \
+         {encoder_elem} {bitrate_prop} {encoder_settings} ! \
+         {parse_elem} config-interval=1 ! \
          appsink name=sink emit-signals=true sync=false max-buffers=4 drop=true"
     )
 }
 
-fn pull_frame(
-    sink: &gstreamer_app::AppSink,
-    sequence: u32,
-) -> Result<EncodedFrame, CaptureError> {
+fn pull_frame(sink: &gstreamer_app::AppSink, sequence: u32) -> Result<EncodedFrame, CaptureError> {
     let sample = sink.pull_sample().map_err(|_| CaptureError::BufferError)?;
     let buffer = sample.buffer_owned().ok_or(CaptureError::BufferError)?;
 

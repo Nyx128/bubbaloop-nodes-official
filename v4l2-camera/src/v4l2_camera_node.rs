@@ -41,7 +41,7 @@ fn frame_to_compressed(
     }
 }
 
-/// Build the JSON manifest that the dashboard/agents discover via wildcard query.
+/// Build the JSON manifest for dashboard/agent discovery.
 fn build_manifest(
     config: &Config,
     backend: EncoderBackend,
@@ -55,16 +55,16 @@ fn build_manifest(
         "description": "V4L2 camera capture with H265/H264 hardware encoder auto-detection",
         "capabilities": ["sensor"],
         "encoder": {
-            "element": backend.gst_element(),
-            "codec":   backend.codec_name(),
+            "element":  backend.gst_element(),
+            "codec":    backend.codec_name(),
             "hardware": backend.is_hardware(),
         },
         "config": {
-            "device":        config.device,
-            "width":         config.width,
-            "height":        config.height,
-            "framerate":     config.framerate,
-            "bitrate_kbps":  config.bitrate_kbps,
+            "device":       config.device,
+            "width":        config.width,
+            "height":       config.height,
+            "framerate":    config.framerate,
+            "bitrate_kbps": config.bitrate_kbps,
         },
         "topics": {
             "data":   publish_topic,
@@ -100,7 +100,13 @@ impl V4l2CameraNode {
         scope: String,
         backend: EncoderBackend,
     ) -> Self {
-        Self { session, config, machine_id, scope, backend }
+        Self {
+            session,
+            config,
+            machine_id,
+            scope,
+            backend,
+        }
     }
 
     pub async fn run(
@@ -109,7 +115,7 @@ impl V4l2CameraNode {
         descriptor: &'static [u8],
     ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         let camera_name = self.config.name.clone();
-        let codec       = self.backend.codec_name().to_string();
+        let codec = self.backend.codec_name().to_string();
 
         let full_topic = format!(
             "bubbaloop/{}/{}/{}",
@@ -130,25 +136,33 @@ impl V4l2CameraNode {
 
         log::info!("[{}] data    → {}", camera_name, full_topic);
         log::info!("[{}] health  → {}", camera_name, health_topic);
-        log::info!("[{}] encoder → {} ({})", camera_name, self.backend.gst_element(), codec);
+        log::info!(
+            "[{}] encoder → {} ({})",
+            camera_name,
+            self.backend.gst_element(),
+            codec
+        );
 
         // ── Build capture pipeline ────────────────────────────────────────────
-        let mut capture = V4l2CaptureNode::new(&self.config, self.backend)?;
+        let capture = V4l2CaptureNode::new(&self.config, self.backend)?;
         capture.start()?;
 
         // ── Zenoh resources ───────────────────────────────────────────────────
-        let data_pub = self.session
+        let data_pub = self
+            .session
             .declare_publisher(&full_topic)
             .await
             .map_err(|e| format!("Publisher error: {e}"))?;
 
-        let health_pub = self.session
+        let health_pub = self
+            .session
             .declare_publisher(&health_topic)
             .await
             .map_err(|e| format!("Health publisher error: {e}"))?;
 
         // Schema queryable — returns raw protobuf FileDescriptorSet bytes
-        let _schema_qbl = self.session
+        let _schema_qbl = self
+            .session
             .declare_queryable(&schema_key)
             .callback(move |query| {
                 let _ = query.reply(&query.key_expr().clone(), descriptor);
@@ -157,9 +171,11 @@ impl V4l2CameraNode {
             .map_err(|e| format!("Schema queryable error: {e}"))?;
         log::info!("[{}] schema  → {}", camera_name, schema_key);
 
-        // Manifest queryable — returns JSON capabilities (dashboard discovery)
-        let manifest_json = build_manifest(&self.config, self.backend, &self.scope, &self.machine_id);
-        let _manifest_qbl = self.session
+        // Manifest queryable — returns JSON capabilities
+        let manifest_json =
+            build_manifest(&self.config, self.backend, &self.scope, &self.machine_id);
+        let _manifest_qbl = self
+            .session
             .declare_queryable(&manifest_key)
             .callback(move |query| {
                 let _ = query.reply(&query.key_expr().clone(), manifest_json.as_bytes());
@@ -172,12 +188,12 @@ impl V4l2CameraNode {
         let mut shutdown_rx = shutdown_tx.subscribe();
         let mut health_tick = tokio::time::interval(std::time::Duration::from_secs(5));
         let mut published: u64 = 0;
-        let mut last_log   = std::time::Instant::now();
+        let mut last_log = std::time::Instant::now();
         let mut last_count: u64 = 0;
 
         let machine_id = self.machine_id.clone();
-        let scope      = self.scope.clone();
-        let cam        = camera_name.clone();
+        let scope = self.scope.clone();
+        let cam = camera_name.clone();
 
         loop {
             tokio::select! {
@@ -203,6 +219,10 @@ impl V4l2CameraNode {
                                 published += 1;
                             }
 
+                            if frame.keyframe {
+                                log::info!("KEYFRAME seq={}", frame.sequence);
+                            }
+
                             let elapsed = last_log.elapsed();
                             if elapsed.as_secs() >= 1 {
                                 let fps = (published - last_count) as f64 / elapsed.as_secs_f64();
@@ -211,7 +231,7 @@ impl V4l2CameraNode {
                                     cam, seq, published, fps, codec
                                 );
                                 last_count = published;
-                                last_log   = std::time::Instant::now();
+                                last_log = std::time::Instant::now();
                             }
                         }
                         Err(_) => {
@@ -223,7 +243,11 @@ impl V4l2CameraNode {
             }
         }
 
-        log::info!("[{}] Stopping capture pipeline (published: {})", camera_name, published);
+        log::info!(
+            "[{}] Stopping capture pipeline (published: {})",
+            camera_name,
+            published
+        );
         capture.stop()?;
         log::info!("[{}] Shutdown complete", camera_name);
         Ok(())

@@ -60,7 +60,7 @@ impl EncoderBackend {
         }
     }
 
-    /// GStreamer parse/depay element name (for building mux/rtp pipeline)
+    /// GStreamer parse element name (h264parse or h265parse)
     pub fn gst_parse_element(&self) -> &'static str {
         match self {
             Self::JetsonH265 | Self::NvidiaH265 | Self::VaapiH265 | Self::SoftwareH265 => {

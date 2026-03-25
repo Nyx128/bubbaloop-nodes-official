@@ -8,10 +8,10 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
+
+// Re-exported via lib.rs
 use v4l2_camera::{
-    config::Config,
-    encoder_probe::resolve_encoder,
-    v4l2_camera_node::V4l2CameraNode,
+    config::Config, encoder_probe::resolve_encoder, v4l2_camera_node::V4l2CameraNode,
 };
 
 /// Embedded protobuf FileDescriptorSet for schema queries.
@@ -46,7 +46,11 @@ async fn main() -> anyhow::Result<()> {
 
     log::info!(
         "Config: device={} {}x{}@{}fps codec_pref={:?}",
-        config.device, config.width, config.height, config.framerate, config.codec
+        config.device,
+        config.width,
+        config.height,
+        config.framerate,
+        config.codec
     );
 
     // Initialise GStreamer early so the probe has a registry to query
@@ -96,7 +100,9 @@ async fn main() -> anyhow::Result<()> {
 
     // Build and run the node
     let node = V4l2CameraNode::new(session, config, machine_id, scope, backend);
-    node.run(shutdown_tx, DESCRIPTOR).await?;
+    node.run(shutdown_tx, DESCRIPTOR)
+        .await
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
 
     Ok(())
 }

@@ -9,6 +9,16 @@ nodes:
     subdir: rtsp-camera
     binary: rtsp_camera_node
 
+  - name: v4l2-camera
+    description: "V4L2 camera capture with H265/H264 hardware encoder auto-detection"
+    version: "0.1.0"
+    type: rust
+    category: camera
+    tags: [sensor, video, v4l2, gstreamer, h264, h265, camera, webcam, usb, gpu-accelerated]
+    repo: kornia/bubbaloop-nodes-official
+    subdir: v4l2-camera
+    binary: v4l2_camera_node
+
   - name: openmeteo
     description: "Open-Meteo weather data publisher"
     version: "0.1.0"

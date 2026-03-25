@@ -4,10 +4,10 @@ package bubbaloop.camera.v1;
 
 import "header.proto";
 
-// Compressed image (H264, JPEG, etc.)
+// Compressed image (H264, H265, JPEG, etc.)
 message CompressedImage {
     bubbaloop.header.v1.Header header = 1;
-    string format = 2;      // "h264", "jpeg", etc.
+    string format = 2;      // "h264", "h265", "jpeg", etc.
     bytes data = 3;
 }
 

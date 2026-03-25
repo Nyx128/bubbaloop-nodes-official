@@ -1,5 +1,9 @@
-mod config;
-mod encoder_probe;
-mod v4l2_capture;
-mod v4l2_camera_node;
-mod proto;
+pub mod config;
+pub mod encoder_probe;
+pub mod proto;
+pub mod v4l2_camera_node;
+pub mod v4l2_capture;
+
+// Re-export commonly used types
+pub use config::{Config, EncoderBackend, PreferredCodec};
+pub use v4l2_camera_node::V4l2CameraNode;
